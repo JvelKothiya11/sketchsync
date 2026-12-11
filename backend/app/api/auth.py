@@ -1,16 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.core.security import create_access_token
+from app.core.redis import get_redis
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserRead
+from app.schemas.auth import (
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserRead,
+)
 from app.services.auth import (
     EmailAlreadyExistsError,
     InvalidCredentialsError,
     authenticate_user,
+    issue_token_pair,
+    refresh_token_pair,
     register_user,
+    revoke_refresh_token,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -35,6 +45,7 @@ async def register(
 async def login(
     payload: LoginRequest,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
 ) -> TokenResponse:
     try:
         user = await authenticate_user(db, payload)
@@ -45,8 +56,32 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    access_token = create_access_token(user.id)
-    return TokenResponse(access_token=access_token)
+    return await issue_token_pair(redis, user.id)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(
+    payload: RefreshRequest,
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> TokenResponse:
+    try:
+        return await refresh_token_pair(db, redis, payload.refresh_token)
+    except InvalidCredentialsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    payload: RefreshRequest,
+    redis: Redis = Depends(get_redis),
+) -> Response:
+    await revoke_refresh_token(redis, payload.refresh_token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=UserRead)
