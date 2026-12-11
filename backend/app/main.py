@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import router as auth_router
 from app.core.config import settings
 from app.core.database import engine, get_db
+from app.core.redis import redis_client
 
 
 @asynccontextmanager
@@ -15,6 +16,7 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        await redis_client.aclose()
         await engine.dispose()
 
 
