@@ -16,6 +16,7 @@ dependencies = [
     "asyncpg>=0.30.0",
     "alembic>=1.14.0",
     "pwdlib[argon2]>=0.2.1",
+    "pyjwt>=2.10.0",
 ]
 
 [project.optional-dependencies]
