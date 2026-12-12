@@ -18,6 +18,7 @@ dependencies = [
     "pwdlib[argon2]>=0.2.1",
     "pyjwt>=2.10.0",
     "redis>=5.2.0",
+    "pycrdt>=0.10.0",
 ]
 
 [project.optional-dependencies]
