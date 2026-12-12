@@ -1,5 +1,5 @@
 import { useAuthStore } from "../store/authStore";
-import type { Board, TokenResponse, User } from "../types/api";
+import type { Board, BoardLink, BoardRole, TokenResponse, User } from "../types/api";
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
@@ -163,6 +163,34 @@ export const boardsApi = {
   remove(boardId: string): Promise<void> {
     return apiFetch<void>(`/boards/${boardId}`, {
       method: "DELETE",
+    });
+  },
+};
+
+export const linksApi = {
+  list(boardId: string): Promise<BoardLink[]> {
+    return apiFetch<BoardLink[]>(`/boards/${boardId}/links`);
+  },
+
+  create(
+    boardId: string,
+    payload: { role: Exclude<BoardRole, "owner">; expires_in_hours?: number | null },
+  ): Promise<BoardLink> {
+    return apiFetch<BoardLink>(`/boards/${boardId}/links`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  revoke(boardId: string, linkId: string): Promise<void> {
+    return apiFetch<void>(`/boards/${boardId}/links/${linkId}`, {
+      method: "DELETE",
+    });
+  },
+
+  join(token: string): Promise<Board> {
+    return apiFetch<Board>(`/join/${encodeURIComponent(token)}`, {
+      method: "POST",
     });
   },
 };
