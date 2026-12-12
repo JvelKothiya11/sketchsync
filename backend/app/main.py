@@ -12,6 +12,7 @@ from app.api.links import router as links_router
 from app.core.config import settings
 from app.core.database import engine, get_db
 from app.core.redis import redis_client
+from app.ws.room_manager import room_manager
 from app.ws.router import router as ws_router
 
 
@@ -20,6 +21,7 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        await room_manager.aclose()
         await redis_client.aclose()
         await engine.dispose()
 
