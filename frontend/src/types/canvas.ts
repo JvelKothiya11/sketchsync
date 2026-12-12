@@ -19,6 +19,7 @@ interface BaseElement {
   id: string;
   x: number;
   y: number;
+  z?: number;
 }
 
 export interface PenElement extends BaseElement {

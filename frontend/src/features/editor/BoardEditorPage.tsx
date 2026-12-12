@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { BrandMark } from "../../components/BrandMark";
@@ -6,11 +6,13 @@ import { RolePill } from "../../components/RolePill";
 import {
   EraserIcon,
   PenIcon,
+  RedoIcon,
   SelectIcon,
   ShapeKindIcon,
   ShapesIcon,
   StickyIcon,
   TextIcon,
+  UndoIcon,
 } from "../../components/ToolIcons";
 import { ApiError, boardsApi } from "../../lib/api";
 import { getInitials } from "../../lib/format";
@@ -18,12 +20,11 @@ import { useAuthStore } from "../../store/authStore";
 import type { Board } from "../../types/api";
 import {
   STROKE_COLORS,
-  type BoardElement,
   type ShapeKind,
   type ToolType,
 } from "../../types/canvas";
 import { EditorCanvas } from "./EditorCanvas";
-import { useBoardSocket } from "./useBoardSocket";
+import { useYjsBoard } from "./useYjsBoard";
 import "./BoardEditorPage.css";
 
 const SHAPE_OPTIONS: Array<{ kind: ShapeKind; label: string }> = [
@@ -40,10 +41,6 @@ export function BoardEditorPage() {
   const [board, setBoard] = useState<Board | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [elements, setElements] = useState<BoardElement[]>([]);
-  const elementsRef = useRef<BoardElement[]>([]);
-  elementsRef.current = elements;
 
   const [tool, setTool] = useState<ToolType>("pen");
   const [shapeKind, setShapeKind] = useState<ShapeKind>("rect");
@@ -75,54 +72,33 @@ export function BoardEditorPage() {
 
   const canEdit = board !== null && board.role !== "viewer";
 
-  const handleRemoteMessage = useCallback(
-    (msg: { type: string; element?: BoardElement; id?: string }) => {
-      if (msg.type === "element:upsert" && msg.element) {
-        const incoming = msg.element;
-        setElements((prev) => {
-          const exists = prev.some((el) => el.id === incoming.id);
-          return exists
-            ? prev.map((el) => (el.id === incoming.id ? incoming : el))
-            : [...prev, incoming];
-        });
-      } else if (msg.type === "element:delete" && msg.id) {
-        setElements((prev) => prev.filter((el) => el.id !== msg.id));
-      }
-    },
-    [],
-  );
-
-  const { status: wsStatus, send: sendWs } = useBoardSocket(
-    boardId,
-    board !== null,
-    handleRemoteMessage,
-  );
-
-  function handleLocalElementsChange(next: BoardElement[]) {
-    const prev = elementsRef.current;
-    const prevMap = new Map(prev.map((el) => [el.id, el]));
-    const nextIds = new Set(next.map((el) => el.id));
-
-    for (const item of next) {
-      if (prevMap.get(item.id) !== item) {
-        sendWs({ type: "element:upsert", element: item });
-      }
-    }
-    for (const oldItem of prev) {
-      if (!nextIds.has(oldItem.id)) {
-        sendWs({ type: "element:delete", id: oldItem.id });
-      }
-    }
-
-    elementsRef.current = next;
-    setElements(next);
-  }
+  const {
+    elements,
+    status: syncStatus,
+    canUndo,
+    canRedo,
+    applyLocalChanges,
+    undo,
+    redo,
+  } = useYjsBoard(boardId, board !== null, canEdit);
 
   useEffect(() => {
     function handleToolShortcut(e: KeyboardEvent) {
       if (!canEdit) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
 
       const key = e.key.toLowerCase();
       if (key === "v") setTool("select");
@@ -134,7 +110,7 @@ export function BoardEditorPage() {
     }
     window.addEventListener("keydown", handleToolShortcut);
     return () => window.removeEventListener("keydown", handleToolShortcut);
-  }, [canEdit]);
+  }, [canEdit, undo, redo]);
 
   if (loading) {
     return (
@@ -174,21 +150,23 @@ export function BoardEditorPage() {
             <span className="editor-board-title">{board.title}</span>
           </nav>
 
-          <span className={`save-status ${wsStatus === "offline" ? "save-status--offline" : ""}`}>
+          <span className={`save-status ${syncStatus === "offline" ? "save-status--offline" : ""}`}>
             <span
-              className={`save-dot ${wsStatus === "connected" ? "" : "save-dot--faint"}`}
+              className={`save-dot ${syncStatus === "synced" || syncStatus === "saving" ? "" : "save-dot--faint"}`}
               aria-hidden="true"
             />
             <span>
-              {wsStatus === "connected"
+              {syncStatus === "synced"
                 ? canEdit
-                  ? "Live"
+                  ? "Saved just now"
                   : "View only"
-                : wsStatus === "connecting"
-                  ? "Connecting..."
-                  : wsStatus === "forbidden"
-                    ? "Access denied"
-                    : "Offline, reconnecting"}
+                : syncStatus === "saving"
+                  ? "Saving..."
+                  : syncStatus === "connecting"
+                    ? "Connecting..."
+                    : syncStatus === "forbidden"
+                      ? "Access denied"
+                      : "Offline, changes will sync"}
             </span>
           </span>
         </div>
@@ -211,7 +189,7 @@ export function BoardEditorPage() {
         <div style={{ flex: 1, minWidth: 0, position: "relative", display: "flex" }}>
           <EditorCanvas
             elements={elements}
-            onChange={handleLocalElementsChange}
+            onChange={applyLocalChanges}
             tool={tool}
             shapeKind={shapeKind}
             strokeColor={strokeColor}
@@ -333,31 +311,58 @@ export function BoardEditorPage() {
             </div>
           )}
 
-          <div className="zoom-pill" role="group" aria-label="Zoom controls">
-            <button
-              type="button"
-              className="zoom-btn"
-              aria-label="Zoom out"
-              onClick={() => setScale((s) => Math.max(0.25, Number((s - 0.15).toFixed(2))))}
-            >
-              -
-            </button>
-            <button
-              type="button"
-              className="zoom-label"
-              aria-label="Reset zoom to 100%"
-              onClick={() => setScale(1)}
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <button
-              type="button"
-              className="zoom-btn"
-              aria-label="Zoom in"
-              onClick={() => setScale((s) => Math.min(2.5, Number((s + 0.15).toFixed(2))))}
-            >
-              +
-            </button>
+          <div className="bottom-left-controls">
+            {canEdit && (
+              <div className="zoom-pill" role="group" aria-label="History controls">
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label="Undo (Ctrl+Z)"
+                  title="Undo (Ctrl+Z)"
+                  disabled={!canUndo}
+                  onClick={undo}
+                >
+                  <UndoIcon />
+                </button>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label="Redo (Ctrl+Shift+Z)"
+                  title="Redo (Ctrl+Shift+Z)"
+                  disabled={!canRedo}
+                  onClick={redo}
+                >
+                  <RedoIcon />
+                </button>
+              </div>
+            )}
+
+            <div className="zoom-pill" role="group" aria-label="Zoom controls">
+              <button
+                type="button"
+                className="zoom-btn"
+                aria-label="Zoom out"
+                onClick={() => setScale((s) => Math.max(0.25, Number((s - 0.15).toFixed(2))))}
+              >
+                -
+              </button>
+              <button
+                type="button"
+                className="zoom-label"
+                aria-label="Reset zoom to 100%"
+                onClick={() => setScale(1)}
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                type="button"
+                className="zoom-btn"
+                aria-label="Zoom in"
+                onClick={() => setScale((s) => Math.min(2.5, Number((s + 0.15).toFixed(2))))}
+              >
+                +
+              </button>
+            </div>
           </div>
 
           {shareNoteOpen && (

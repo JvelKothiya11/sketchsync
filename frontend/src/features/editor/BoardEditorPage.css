@@ -169,11 +169,17 @@
   gap: 4px;
 }
 
-.zoom-pill {
+.bottom-left-controls {
   position: absolute;
   left: 16px;
   bottom: 16px;
   z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom-pill {
   height: 36px;
   padding: 0 4px;
   background: var(--surface);
@@ -182,6 +188,11 @@
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .zoom-btn {
