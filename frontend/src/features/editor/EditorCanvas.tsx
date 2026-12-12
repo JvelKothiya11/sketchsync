@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type Konva from "konva";
 import { Arrow, Ellipse, Group, Layer, Line, Rect, Stage, Text } from "react-konva";
 
@@ -9,6 +9,7 @@ import {
   type StickyTint,
   type ToolType,
 } from "../../types/canvas";
+import type { CollaboratorPresence } from "./useYjsBoard";
 
 interface EditorCanvasProps {
   elements: BoardElement[];
@@ -20,6 +21,9 @@ interface EditorCanvasProps {
   authorName: string;
   scale: number;
   onScaleChange: (nextScale: number) => void;
+  peers: CollaboratorPresence[];
+  onCursorMove: (point: { x: number; y: number } | null) => void;
+  onPresenceChange: (fields: { selectedId?: string | null; activity?: string }) => void;
 }
 
 interface TextDraft {
@@ -52,6 +56,9 @@ export function EditorCanvas({
   authorName,
   scale,
   onScaleChange,
+  peers,
+  onCursorMove,
+  onPresenceChange,
 }: EditorCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -65,6 +72,7 @@ export function EditorCanvas({
   const [isPanning, setIsPanning] = useState(false);
   const [spacePressed, setSpacePressed] = useState(false);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const stickyCounter = useRef(0);
   const panStart = useRef<{ x: number; y: number } | null>(null);
@@ -72,6 +80,26 @@ export function EditorCanvas({
   const justDismissedTextRef = useRef(false);
 
   const isEditingText = textDraft !== null;
+  const idleActivity = canEdit ? "Online now" : "Viewing";
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    onPresenceChange({ selectedId });
+  }, [selectedId, onPresenceChange]);
+
+  const remoteSelections = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const peer of peers) {
+      if (peer.selectedId && !map.has(peer.selectedId)) {
+        map.set(peer.selectedId, peer.color.bg);
+      }
+    }
+    return map;
+  }, [peers]);
 
   useEffect(() => {
     if (!isEditingText) return;
@@ -110,6 +138,7 @@ export function EditorCanvas({
       if (e.key === "Escape") {
         setSelectedId(null);
         setTextDraft(null);
+        onPresenceChange({ activity: idleActivity });
       }
     }
 
@@ -123,7 +152,7 @@ export function EditorCanvas({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [canEdit, elements, onChange, selectedId]);
+  }, [canEdit, elements, idleActivity, onChange, onPresenceChange, selectedId]);
 
   function commitTextDraft() {
     if (!textDraft) return;
@@ -167,6 +196,7 @@ export function EditorCanvas({
       }
     }
     setTextDraft(null);
+    onPresenceChange({ activity: idleActivity });
   }
 
   function handlePointerDown(e: Konva.KonvaEventObject<PointerEvent>) {
@@ -205,6 +235,7 @@ export function EditorCanvas({
     }
 
     if (tool === "pen") {
+      onPresenceChange({ activity: "Drawing" });
       setDrawing({
         id: crypto.randomUUID(),
         type: "pen",
@@ -218,6 +249,7 @@ export function EditorCanvas({
     }
 
     if (tool === "shape") {
+      onPresenceChange({ activity: "Drawing" });
       shapeOrigin.current = world;
       setDrawing({
         id: crypto.randomUUID(),
@@ -248,10 +280,11 @@ export function EditorCanvas({
       return;
     }
 
-    if (!drawing) return;
     const world = getWorldPoint(stage);
     if (!world) return;
+    onCursorMove(world);
 
+    if (!drawing) return;
     if (drawing.type === "pen") {
       setDrawing({ ...drawing, points: [...drawing.points, world.x, world.y] });
     } else if (drawing.type === "shape" && shapeOrigin.current) {
@@ -269,16 +302,18 @@ export function EditorCanvas({
     panStart.current = null;
     shapeOrigin.current = null;
 
-    if (!drawing) return;
-    if (drawing.type === "pen" && drawing.points.length >= 4) {
-      onChange([...elements, drawing]);
-    } else if (
-      drawing.type === "shape" &&
-      (Math.abs(drawing.width) > 4 || Math.abs(drawing.height) > 4)
-    ) {
-      onChange([...elements, drawing]);
+    if (drawing) {
+      if (drawing.type === "pen" && drawing.points.length >= 4) {
+        onChange([...elements, drawing]);
+      } else if (
+        drawing.type === "shape" &&
+        (Math.abs(drawing.width) > 4 || Math.abs(drawing.height) > 4)
+      ) {
+        onChange([...elements, drawing]);
+      }
+      setDrawing(null);
+      onPresenceChange({ activity: idleActivity });
     }
-    setDrawing(null);
   }
 
   function handleStageClick() {
@@ -295,12 +330,14 @@ export function EditorCanvas({
     if (!world) return;
 
     if (tool === "text") {
+      onPresenceChange({ activity: "Typing text" });
       setTextDraft({ id: null, kind: "text", x: world.x, y: world.y, value: "", tint: "yellow" });
       return;
     }
 
     const tint = STICKY_ORDER[stickyCounter.current % STICKY_ORDER.length];
     stickyCounter.current += 1;
+    onPresenceChange({ activity: "Editing a sticky note" });
     setTextDraft({ id: null, kind: "sticky", x: world.x, y: world.y, value: "", tint });
   }
 
@@ -324,6 +361,9 @@ export function EditorCanvas({
 
   function renderElement(item: BoardElement, preview = false) {
     const isSelected = !preview && selectedId === item.id;
+    const remoteColor = !preview ? remoteSelections.get(item.id) : undefined;
+    const highlightColor = isSelected ? "#2459D6" : remoteColor;
+
     const commonProps = {
       draggable: !preview && canEdit && tool === "select" && !spacePressed,
       onClick: () => {
@@ -349,7 +389,7 @@ export function EditorCanvas({
           x={item.x}
           y={item.y}
           points={item.points}
-          stroke={item.stroke}
+          stroke={highlightColor ?? item.stroke}
           strokeWidth={item.strokeWidth}
           tension={0.4}
           lineCap="round"
@@ -372,7 +412,7 @@ export function EditorCanvas({
             width={Math.abs(item.width)}
             height={Math.abs(item.height)}
             cornerRadius={10}
-            stroke={isSelected ? "#2459D6" : item.stroke}
+            stroke={highlightColor ?? item.stroke}
             strokeWidth={item.strokeWidth}
             {...commonProps}
           />
@@ -387,7 +427,7 @@ export function EditorCanvas({
             y={item.y + item.height / 2}
             radiusX={Math.abs(item.width) / 2}
             radiusY={Math.abs(item.height) / 2}
-            stroke={isSelected ? "#2459D6" : item.stroke}
+            stroke={highlightColor ?? item.stroke}
             strokeWidth={item.strokeWidth}
             {...commonProps}
             onDragEnd={(e) => {
@@ -408,7 +448,7 @@ export function EditorCanvas({
             x={item.x}
             y={item.y}
             points={[0, 0, item.width, item.height]}
-            stroke={isSelected ? "#2459D6" : item.stroke}
+            stroke={highlightColor ?? item.stroke}
             strokeWidth={item.strokeWidth}
             lineCap="round"
             hitStrokeWidth={14}
@@ -423,8 +463,8 @@ export function EditorCanvas({
           x={item.x}
           y={item.y}
           points={[0, 0, item.width, item.height]}
-          stroke={isSelected ? "#2459D6" : item.stroke}
-          fill={isSelected ? "#2459D6" : item.stroke}
+          stroke={highlightColor ?? item.stroke}
+          fill={highlightColor ?? item.stroke}
           strokeWidth={item.strokeWidth}
           pointerLength={10}
           pointerWidth={8}
@@ -441,11 +481,12 @@ export function EditorCanvas({
           x={item.x}
           y={item.y}
           text={item.text}
-          fill={item.color}
+          fill={highlightColor ?? item.color}
           fontFamily="Instrument Sans, sans-serif"
           fontSize={item.fontSize}
           onDblClick={() => {
             if (!canEdit) return;
+            onPresenceChange({ activity: "Typing text" });
             setTextDraft({
               id: item.id,
               kind: "text",
@@ -469,6 +510,7 @@ export function EditorCanvas({
         rotation={item.rotation}
         onDblClick={() => {
           if (!canEdit) return;
+          onPresenceChange({ activity: "Editing a sticky note" });
           setTextDraft({
             id: item.id,
             kind: "sticky",
@@ -485,8 +527,8 @@ export function EditorCanvas({
           height={item.height}
           cornerRadius={6}
           fill={palette.bg}
-          stroke={isSelected ? "#2459D6" : undefined}
-          strokeWidth={isSelected ? 2 : 0}
+          stroke={highlightColor}
+          strokeWidth={highlightColor ? 2 : 0}
           shadowColor="rgba(30, 27, 24, 0.14)"
           shadowBlur={14}
           shadowOffsetY={6}
@@ -521,6 +563,7 @@ export function EditorCanvas({
     <div
       ref={wrapperRef}
       className="canvas-viewport"
+      onPointerLeave={() => onCursorMove(null)}
       style={{
         cursor: spacePressed || !canEdit ? "grab" : tool === "select" ? "default" : "crosshair",
         backgroundImage: `radial-gradient(var(--grid-dot) ${Math.max(1, 1.2 * scale)}px, transparent ${Math.max(1, 1.2 * scale)}px)`,
@@ -559,7 +602,10 @@ export function EditorCanvas({
           onChange={(e) => setTextDraft({ ...textDraft, value: e.target.value })}
           onBlur={commitTextDraft}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setTextDraft(null);
+            if (e.key === "Escape") {
+              setTextDraft(null);
+              onPresenceChange({ activity: idleActivity });
+            }
             if (
               e.key === "Enter" &&
               (textDraft.kind === "text" ? !e.shiftKey : e.ctrlKey || e.metaKey)
@@ -580,6 +626,38 @@ export function EditorCanvas({
           }}
         />
       )}
+
+      <div className="collab-cursors-layer" aria-hidden="true">
+        {peers.map((peer) => {
+          if (!peer.cursor) return null;
+          const left = peer.cursor.x * scale + stagePos.x;
+          const top = peer.cursor.y * scale + stagePos.y;
+          const idle = now - peer.cursor.updatedAt > 4000;
+          return (
+            <div
+              key={peer.clientId}
+              className={`collab-cursor ${idle ? "collab-cursor--idle" : ""}`}
+              style={{ transform: `translate(${left}px, ${top}px)` }}
+            >
+              <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+                <path
+                  d="M2 2L14 9.5L8 11L5.5 16.5L2 2Z"
+                  fill={peer.color.bg}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <div
+                className="collab-cursor-tag"
+                style={{ background: peer.color.bg, color: peer.color.fg }}
+              >
+                {peer.name}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
