@@ -1,6 +1,7 @@
 # SketchSync
 
 [![CI](https://github.com/JvelKothiya11/sketchsync/actions/workflows/ci.yml/badge.svg)](https://github.com/JvelKothiya11/sketchsync/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A real-time collaborative whiteboard built with **FastAPI**, **React**, **TypeScript**, **Konva**, **Yjs (CRDT)**, **Redis Pub/Sub**, and **PostgreSQL**. Collaborators draw, place sticky notes, resize shapes, and track live cursors across browser sessions while board state persists via debounced binary CRDT snapshots.
 
@@ -161,3 +162,7 @@ docker compose exec frontend npm run build
 
 - **Backend (`backend/Dockerfile.prod`):** Non-root `app` user, production-only dependencies, and dynamic `$PORT` binding for Render/Railway with managed PostgreSQL (Neon/Supabase) and Redis (Upstash). Run `alembic upgrade head` on release and set `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `FRONTEND_URL`, and `CORS_ORIGINS`.
 - **Frontend (`frontend/Dockerfile.prod` or Vercel):** Multi-stage Node 22 build served by Nginx with SPA routing fallback (`nginx.conf`); set `VITE_API_URL` to your deployed backend URL.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

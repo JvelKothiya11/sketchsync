@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in SketchSync
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: How can someone reproduce this locally?
+      placeholder: |
+        1. Open a board as Editor...
+        2. Draw or edit...
+        3. Observe...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Canvas / Yjs Sync (Frontend)
+        - Auth / Boards / Links API (Backend)
+        - WebSocket / Redis PubSub
+        - Docker / CI / Setup
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, and whether running via Docker Compose or standalone.
+      placeholder: "Windows 11 / Docker Desktop / Chrome"
