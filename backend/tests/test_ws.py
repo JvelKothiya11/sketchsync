@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator, Generator
 
 import pytest
 from fastapi.testclient import TestClient
+from pycrdt import Doc, Map
 from redis.asyncio import Redis, from_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -12,6 +13,7 @@ from app.core.database import get_db, get_session_maker
 from app.core.redis import get_redis
 from app.main import app
 from app.models.board import BoardMember, BoardRole
+from app.ws.room_manager import MSG_AWARENESS, MSG_SYNC, MSG_UPDATE
 from tests.conftest import TEST_DATABASE_URL, TEST_REDIS_URL
 
 
@@ -130,8 +132,8 @@ def test_ws_rejects_non_member_with_4403(ws_harness: WsHarness) -> None:
     assert exc_info.value.code == 4403
 
 
-def test_ws_broadcasts_owner_edits_and_drops_viewer_edits(ws_harness: WsHarness) -> None:
-    owner_id, owner_token = _create_user_and_token(
+def test_ws_yjs_sync_drops_viewer_updates_and_persists_snapshot(ws_harness: WsHarness) -> None:
+    _, owner_token = _create_user_and_token(
         ws_harness.client, "room-own@example.com", "Owner"
     )
     viewer_id, viewer_token = _create_user_and_token(
@@ -140,11 +142,16 @@ def test_ws_broadcasts_owner_edits_and_drops_viewer_edits(ws_harness: WsHarness)
 
     board_res = ws_harness.client.post(
         "/boards",
-        json={"title": "Live Room"},
+        json={"title": "Yjs Room"},
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     board_id = board_res.json()["id"]
     ws_harness.add_member(board_id, viewer_id, BoardRole.VIEWER)
+
+    owner_doc = Doc()
+    owner_doc["elements"] = owner_map = Map()
+    viewer_doc = Doc()
+    viewer_doc["elements"] = viewer_map = Map()
 
     with (
         ws_harness.client.websocket_connect(
@@ -154,24 +161,41 @@ def test_ws_broadcasts_owner_edits_and_drops_viewer_edits(ws_harness: WsHarness)
             f"/ws/boards/{board_id}?token={viewer_token}"
         ) as viewer_ws,
     ):
-        # Wait until both sockets finish DB auth and join room_manager
+        # Both receive initial MSG_SYNC frame
+        sync_owner = owner_ws.receive_bytes()
+        sync_viewer = viewer_ws.receive_bytes()
+        assert sync_owner[0] == MSG_SYNC
+        assert sync_viewer[0] == MSG_SYNC
+
+        # Owner draws a shape and sends MSG_UPDATE
+        owner_map["el-1"] = {"type": "pen", "x": 12}
+        owner_ws.send_bytes(bytes([MSG_UPDATE]) + owner_doc.get_update())
+
+        relayed = viewer_ws.receive_bytes()
+        assert relayed[0] == MSG_UPDATE
+        viewer_doc.apply_update(relayed[1:])
+        assert viewer_map["el-1"] == {"type": "pen", "x": 12}
+
+        # Awareness relays cleanly without mutating the document
+        viewer_ws.send_bytes(bytes([MSG_AWARENESS]) + b"cursor-data")
+        awareness_msg = owner_ws.receive_bytes()
+        assert awareness_msg == bytes([MSG_AWARENESS]) + b"cursor-data"
+
+        # Viewer update is dropped (not relayed to owner)
+        viewer_map["evil"] = {"type": "pen", "x": 99}
+        viewer_ws.send_bytes(bytes([MSG_UPDATE]) + viewer_doc.get_update())
         owner_ws.send_json({"type": "ping"})
         assert owner_ws.receive_json() == {"type": "pong"}
-        viewer_ws.send_json({"type": "ping"})
-        assert viewer_ws.receive_json() == {"type": "pong"}
 
-        # Owner edit reaches viewer with server-stamped sender_id
-        owner_ws.send_json(
-            {"type": "element:upsert", "element": {"id": "el-1", "type": "pen"}}
-        )
-        received = viewer_ws.receive_json()
-        assert received["type"] == "element:upsert"
-        assert received["element"]["id"] == "el-1"
-        assert received["sender_id"] == str(owner_id)
-
-        # Viewer edit is silently dropped; ping still works so we can verify no edit arrived
-        viewer_ws.send_json(
-            {"type": "element:upsert", "element": {"id": "evil", "type": "pen"}}
-        )
-        owner_ws.send_json({"type": "ping"})
-        assert owner_ws.receive_json() == {"type": "pong"}
+    # All clients disconnected -> snapshot flushed to PostgreSQL!
+    # Reconnecting loads persisted Yjs state into a fresh room & doc
+    rejoin_doc = Doc()
+    rejoin_doc["elements"] = rejoin_map = Map()
+    with ws_harness.client.websocket_connect(
+        f"/ws/boards/{board_id}?token={owner_token}"
+    ) as rejoin_ws:
+        rejoin_sync = rejoin_ws.receive_bytes()
+        assert rejoin_sync[0] == MSG_SYNC
+        rejoin_doc.apply_update(rejoin_sync[1:])
+        assert rejoin_map["el-1"] == {"type": "pen", "x": 12}
+        assert "evil" not in rejoin_map
