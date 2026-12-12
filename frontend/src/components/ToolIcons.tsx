@@ -125,3 +125,31 @@ export function ShapeKindIcon({ kind }: { kind: ShapeKind }) {
     </svg>
   );
 }
+
+export function UndoIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M7 6L3.5 9.5L7 13M4 9.5H12.5C14.7 9.5 16.5 11.3 16.5 13.5C16.5 14.5 16.1 15.3 15.5 16"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function RedoIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M13 6L16.5 9.5L13 13M16 9.5H7.5C5.3 9.5 3.5 11.3 3.5 13.5C3.5 14.5 3.9 15.3 4.5 16"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
