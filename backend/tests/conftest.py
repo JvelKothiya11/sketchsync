@@ -58,6 +58,12 @@ async def clean_state() -> AsyncGenerator[None, None]:
 
 
 @pytest.fixture
+async def db_session() -> AsyncGenerator[AsyncSession, None]:
+    async with TestSessionLocal() as session:
+        yield session
+
+
+@pytest.fixture
 async def client() -> AsyncGenerator[AsyncClient, None]:
     test_redis = from_url(TEST_REDIS_URL, encoding="utf-8", decode_responses=True)
 
