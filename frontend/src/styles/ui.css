@@ -108,3 +108,55 @@
     transition: none;
   }
 }
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.role-pill--owner {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 3px 10px;
+}
+
+.role-pill--editor {
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  padding: 2px 9px;
+}
+
+.role-pill--viewer {
+  border: 1px solid var(--line-strong);
+  color: var(--graphite);
+  padding: 2px 9px;
+}
+
+.chip {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.chip:hover:not(.chip--active) {
+  background: var(--sunken);
+}
+
+.chip--active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
