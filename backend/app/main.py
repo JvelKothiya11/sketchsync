@@ -11,6 +11,7 @@ from app.api.boards import router as boards_router
 from app.core.config import settings
 from app.core.database import engine, get_db
 from app.core.redis import redis_client
+from app.ws.router import router as ws_router
 
 
 @asynccontextmanager
@@ -34,6 +35,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(boards_router)
+app.include_router(ws_router)
 
 @app.get("/health", tags=["system"])
 async def health_check() -> dict[str, str]:

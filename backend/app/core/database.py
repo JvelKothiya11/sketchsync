@@ -25,3 +25,6 @@ class Base(DeclarativeBase):
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
         yield session
+
+def get_session_maker() -> async_sessionmaker[AsyncSession]:
+    return AsyncSessionLocal
