@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { BrandMark } from "../../components/BrandMark";
@@ -23,7 +23,7 @@ import {
   type ShapeKind,
   type ToolType,
 } from "../../types/canvas";
-import { EditorCanvas } from "./EditorCanvas";
+import { EditorCanvas, type EditorCanvasHandle } from "./EditorCanvas";
 import { ShareDialog } from "./ShareDialog";
 import { useYjsBoard } from "./useYjsBoard";
 import "./BoardEditorPage.css";
@@ -49,6 +49,7 @@ export function BoardEditorPage() {
   const [strokeColor, setStrokeColor] = useState<string>(STROKE_COLORS[0].hex);
   const [scale, setScale] = useState(1);
   const [shareNoteOpen, setShareNoteOpen] = useState(false);
+  const canvasRef = useRef<EditorCanvasHandle>(null);
 
   useEffect(() => {
     if (!boardId) return;
@@ -199,6 +200,13 @@ export function BoardEditorPage() {
               <div className="avatar-circle avatar-overflow">+{peers.length - 3}</div>
             )}
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => canvasRef.current?.exportPng(board.title)}
+          >
+            Export PNG
+          </button>
           {board.role === "owner" && (
             <button
               type="button"
@@ -214,6 +222,7 @@ export function BoardEditorPage() {
       <div className="editor-body">
         <div style={{ flex: 1, minWidth: 0, position: "relative", display: "flex" }}>
           <EditorCanvas
+            ref={canvasRef}
             elements={elements}
             onChange={applyLocalChanges}
             tool={tool}

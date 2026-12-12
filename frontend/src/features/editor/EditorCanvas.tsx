@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type Konva from "konva";
-import { Arrow, Ellipse, Group, Layer, Line, Rect, Stage, Text } from "react-konva";
+import { Arrow, Ellipse, Group, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
 
 import {
   STICKY_TINTS,
@@ -10,6 +10,10 @@ import {
   type ToolType,
 } from "../../types/canvas";
 import type { CollaboratorPresence } from "./useYjsBoard";
+
+export interface EditorCanvasHandle {
+  exportPng: (title: string) => void;
+}
 
 interface EditorCanvasProps {
   elements: BoardElement[];
@@ -46,22 +50,36 @@ function getWorldPoint(stage: Konva.Stage): { x: number; y: number } | null {
   };
 }
 
-export function EditorCanvas({
-  elements,
-  onChange,
-  tool,
-  shapeKind,
-  strokeColor,
-  canEdit,
-  authorName,
-  scale,
-  onScaleChange,
-  peers,
-  onCursorMove,
-  onPresenceChange,
-}: EditorCanvasProps) {
+function toSafeFilename(title: string): string {
+  const slug = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "sketchsync-board";
+}
+
+export const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(function EditorCanvas(
+  {
+    elements,
+    onChange,
+    tool,
+    shapeKind,
+    strokeColor,
+    canEdit,
+    authorName,
+    scale,
+    onScaleChange,
+    peers,
+    onCursorMove,
+    onPresenceChange,
+  },
+  ref,
+) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
+  const transformerRef = useRef<Konva.Transformer>(null);
+  const nodeRefs = useRef<Map<string, Konva.Node>>(new Map());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [size, setSize] = useState({ width: 800, height: 600 });
@@ -82,6 +100,45 @@ export function EditorCanvas({
   const isEditingText = textDraft !== null;
   const idleActivity = canEdit ? "Online now" : "Viewing";
 
+  useImperativeHandle(ref, () => ({
+    exportPng(title: string) {
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const tr = transformerRef.current;
+      const wasVisible = tr?.visible() ?? false;
+      if (tr && wasVisible) {
+        tr.hide();
+        tr.getLayer()?.batchDraw();
+      }
+
+      const dataUrl = stage.toDataURL({ pixelRatio: 2 });
+
+      if (tr && wasVisible) {
+        tr.show();
+        tr.getLayer()?.batchDraw();
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const out = document.createElement("canvas");
+        out.width = img.width;
+        out.height = img.height;
+        const ctx = out.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#F4EFE6";
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(img, 0, 0);
+
+        const link = document.createElement("a");
+        link.download = `${toSafeFilename(title)}.png`;
+        link.href = out.toDataURL("image/png");
+        link.click();
+      };
+      img.src = dataUrl;
+    },
+  }));
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 2000);
     return () => window.clearInterval(timer);
@@ -90,6 +147,29 @@ export function EditorCanvas({
   useEffect(() => {
     onPresenceChange({ selectedId });
   }, [selectedId, onPresenceChange]);
+
+  useEffect(() => {
+    const tr = transformerRef.current;
+    if (!tr) return;
+
+    if (!canEdit || tool !== "select" || !selectedId) {
+      tr.nodes([]);
+      tr.getLayer()?.batchDraw();
+      return;
+    }
+
+    const selectedItem = elements.find((el) => el.id === selectedId);
+    const resizable =
+      selectedItem &&
+      (selectedItem.type === "sticky" ||
+        selectedItem.type === "text" ||
+        (selectedItem.type === "shape" &&
+          (selectedItem.shape === "rect" || selectedItem.shape === "ellipse")));
+
+    const node = resizable ? nodeRefs.current.get(selectedId) : undefined;
+    tr.nodes(node ? [node] : []);
+    tr.getLayer()?.batchDraw();
+  }, [canEdit, elements, selectedId, tool]);
 
   const remoteSelections = useMemo(() => {
     const map = new Map<string, string>();
@@ -359,6 +439,14 @@ export function EditorCanvas({
     onChange(elements.filter((item) => item.id !== id));
   }
 
+  function registerNode(id: string, preview: boolean) {
+    return (node: Konva.Node | null) => {
+      if (preview) return;
+      if (node) nodeRefs.current.set(id, node);
+      else nodeRefs.current.delete(id);
+    };
+  }
+
   function renderElement(item: BoardElement, preview = false) {
     const isSelected = !preview && selectedId === item.id;
     const remoteColor = !preview ? remoteSelections.get(item.id) : undefined;
@@ -402,31 +490,51 @@ export function EditorCanvas({
 
     if (item.type === "shape") {
       if (item.shape === "rect") {
-        const x = item.width < 0 ? item.x + item.width : item.x;
-        const y = item.height < 0 ? item.y + item.height : item.y;
+        const normX = item.width < 0 ? item.x + item.width : item.x;
+        const normY = item.height < 0 ? item.y + item.height : item.y;
+        const normW = Math.abs(item.width);
+        const normH = Math.abs(item.height);
         return (
           <Rect
             key={item.id}
-            x={x}
-            y={y}
-            width={Math.abs(item.width)}
-            height={Math.abs(item.height)}
+            ref={registerNode(item.id, preview)}
+            x={normX}
+            y={normY}
+            width={normW}
+            height={normH}
             cornerRadius={10}
             stroke={highlightColor ?? item.stroke}
             strokeWidth={item.strokeWidth}
             {...commonProps}
+            onTransformEnd={(e) => {
+              const node = e.target;
+              const nextW = Math.max(12, normW * node.scaleX());
+              const nextH = Math.max(12, normH * node.scaleY());
+              const nextX = node.x();
+              const nextY = node.y();
+              node.scaleX(1);
+              node.scaleY(1);
+              onChange(
+                elements.map((el) =>
+                  el.id === item.id ? { ...el, x: nextX, y: nextY, width: nextW, height: nextH } : el,
+                ),
+              );
+            }}
           />
         );
       }
 
       if (item.shape === "ellipse") {
+        const normW = Math.abs(item.width);
+        const normH = Math.abs(item.height);
         return (
           <Ellipse
             key={item.id}
+            ref={registerNode(item.id, preview)}
             x={item.x + item.width / 2}
             y={item.y + item.height / 2}
-            radiusX={Math.abs(item.width) / 2}
-            radiusY={Math.abs(item.height) / 2}
+            radiusX={normW / 2}
+            radiusY={normH / 2}
             stroke={highlightColor ?? item.stroke}
             strokeWidth={item.strokeWidth}
             {...commonProps}
@@ -435,6 +543,20 @@ export function EditorCanvas({
               const nextY = e.target.y() - item.height / 2;
               onChange(
                 elements.map((el) => (el.id === item.id ? { ...el, x: nextX, y: nextY } : el)),
+              );
+            }}
+            onTransformEnd={(e) => {
+              const node = e.target;
+              const nextW = Math.max(12, normW * node.scaleX());
+              const nextH = Math.max(12, normH * node.scaleY());
+              const nextX = node.x() - nextW / 2;
+              const nextY = node.y() - nextH / 2;
+              node.scaleX(1);
+              node.scaleY(1);
+              onChange(
+                elements.map((el) =>
+                  el.id === item.id ? { ...el, x: nextX, y: nextY, width: nextW, height: nextH } : el,
+                ),
               );
             }}
           />
@@ -478,6 +600,7 @@ export function EditorCanvas({
       return (
         <Text
           key={item.id}
+          ref={registerNode(item.id, preview)}
           x={item.x}
           y={item.y}
           text={item.text}
@@ -497,6 +620,19 @@ export function EditorCanvas({
             });
           }}
           {...commonProps}
+          onTransformEnd={(e) => {
+            const node = e.target;
+            const nextFontSize = Math.max(12, Math.round(item.fontSize * node.scaleY()));
+            const nextX = node.x();
+            const nextY = node.y();
+            node.scaleX(1);
+            node.scaleY(1);
+            onChange(
+              elements.map((el) =>
+                el.id === item.id ? { ...el, x: nextX, y: nextY, fontSize: nextFontSize } : el,
+              ),
+            );
+          }}
         />
       );
     }
@@ -505,6 +641,7 @@ export function EditorCanvas({
     return (
       <Group
         key={item.id}
+        ref={registerNode(item.id, preview)}
         x={item.x}
         y={item.y}
         rotation={item.rotation}
@@ -521,6 +658,20 @@ export function EditorCanvas({
           });
         }}
         {...commonProps}
+        onTransformEnd={(e) => {
+          const node = e.target;
+          const nextW = Math.max(140, Math.round(item.width * node.scaleX()));
+          const nextH = Math.max(100, Math.round(item.height * node.scaleY()));
+          const nextX = node.x();
+          const nextY = node.y();
+          node.scaleX(1);
+          node.scaleY(1);
+          onChange(
+            elements.map((el) =>
+              el.id === item.id ? { ...el, x: nextX, y: nextY, width: nextW, height: nextH } : el,
+            ),
+          );
+        }}
       >
         <Rect
           width={item.width}
@@ -589,6 +740,17 @@ export function EditorCanvas({
         <Layer>
           {elements.map((el) => renderElement(el))}
           {drawing && renderElement(drawing, true)}
+          <Transformer
+            ref={transformerRef}
+            rotateEnabled={false}
+            borderStroke="#2459D6"
+            anchorStroke="#2459D6"
+            anchorFill="#FBF8F2"
+            anchorSize={8}
+            boundBoxFunc={(oldBox, newBox) =>
+              newBox.width < 12 || newBox.height < 12 ? oldBox : newBox
+            }
+          />
         </Layer>
       </Stage>
 
@@ -660,4 +822,4 @@ export function EditorCanvas({
       </div>
     </div>
   );
-}
+});
