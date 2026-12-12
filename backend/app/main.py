@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import router as auth_router
 from app.api.boards import router as boards_router
+from app.api.links import router as links_router
 from app.core.config import settings
 from app.core.database import engine, get_db
 from app.core.redis import redis_client
@@ -35,6 +36,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(boards_router)
+app.include_router(links_router)
 app.include_router(ws_router)
 
 @app.get("/health", tags=["system"])

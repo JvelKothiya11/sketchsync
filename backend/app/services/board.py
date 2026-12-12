@@ -15,7 +15,7 @@ class BoardPermissionError(Exception):
     pass
 
 
-def _to_board_read(board: Board, role: BoardRole) -> BoardRead:
+def to_board_read(board: Board, role: BoardRole) -> BoardRead:
     return BoardRead(
         id=board.id,
         owner_id=board.owner_id,
@@ -27,7 +27,7 @@ def _to_board_read(board: Board, role: BoardRole) -> BoardRead:
     )
 
 
-async def _get_board_with_role(
+async def get_board_with_role(
     db: AsyncSession,
     board_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -60,7 +60,7 @@ async def create_board(
     db.add(membership)
     await db.commit()
     await db.refresh(board)
-    return _to_board_read(board, BoardRole.OWNER)
+    return to_board_read(board, BoardRole.OWNER)
 
 
 async def list_user_boards(
@@ -78,7 +78,7 @@ async def list_user_boards(
         stmt = stmt.where(Board.is_archived.is_(False))
 
     rows = (await db.execute(stmt)).all()
-    return [_to_board_read(board, role) for board, role in rows]
+    return [to_board_read(board, role) for board, role in rows]
 
 
 async def get_board(
@@ -86,8 +86,8 @@ async def get_board(
     board_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> BoardRead:
-    board, role = await _get_board_with_role(db, board_id, user_id)
-    return _to_board_read(board, role)
+    board, role = await get_board_with_role(db, board_id, user_id)
+    return to_board_read(board, role)
 
 
 async def update_board(
@@ -96,7 +96,7 @@ async def update_board(
     user_id: uuid.UUID,
     payload: BoardUpdate,
 ) -> BoardRead:
-    board, role = await _get_board_with_role(db, board_id, user_id)
+    board, role = await get_board_with_role(db, board_id, user_id)
 
     if role == BoardRole.VIEWER:
         raise BoardPermissionError("Viewers cannot modify this board")
@@ -111,7 +111,7 @@ async def update_board(
 
     await db.commit()
     await db.refresh(board)
-    return _to_board_read(board, role)
+    return to_board_read(board, role)
 
 
 async def delete_board(
@@ -119,7 +119,7 @@ async def delete_board(
     board_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> None:
-    board, role = await _get_board_with_role(db, board_id, user_id)
+    board, role = await get_board_with_role(db, board_id, user_id)
     if role != BoardRole.OWNER:
         raise BoardPermissionError("Only the board owner can delete a board")
 
