@@ -1,0 +1,80 @@
+:root {
+  /* Neutrals (paper and ink) */
+  --paper: #f4efe6;
+  --surface: #fbf8f2;
+  --line: #dcd4c5;
+  --line-soft: #e5decf;
+  --line-strong: #cfc6b5;
+  --grid-dot: #d3cab9;
+  --sunken: #e8e1d3;
+  --ink: #1e1b18;
+  --graphite: #4a453f;
+  --muted: #6b645b;
+  --faint: #9c9488;
+
+  /* Accent */
+  --signal: #c93c14;
+  --signal-contrast: #ffffff;
+
+  /* Collaborator markers */
+  --cobalt: #2459d6;
+  --pine: #187a55;
+  --ochre: #f0b429;
+
+  /* Sticky note tints */
+  --sticky-yellow: #f6dc7a;
+  --sticky-yellow-author: #3b3210;
+  --sticky-blue: #bfd4f5;
+  --sticky-blue-author: #1b2f5c;
+  --sticky-green: #bfe3cf;
+  --sticky-green-author: #123d2c;
+  --sticky-peach: #f4c7b8;
+  --sticky-peach-author: #5a2412;
+
+  /* Typography */
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-hand: "Caveat", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Radii & elevation */
+  --radius-btn: 8px;
+  --radius-panel: 12px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --shadow-float: 0 1px 0 rgba(30, 27, 24, 0.05), 0 8px 18px rgba(30, 27, 24, 0.08);
+  --shadow-sticky: 0 1px 0 rgba(30, 27, 24, 0.12), 0 8px 14px rgba(30, 27, 24, 0.1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.dot-grid {
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--grid-dot) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
