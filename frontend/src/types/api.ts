@@ -23,3 +23,11 @@ export interface Board {
   created_at: string;
   updated_at: string;
 }
+
+export interface BoardLink {
+  id: string;
+  board_id: string;
+  token: string;
+  role: BoardRole;
+  expires_at: string | null;
+}

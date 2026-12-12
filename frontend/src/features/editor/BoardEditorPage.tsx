@@ -24,6 +24,7 @@ import {
   type ToolType,
 } from "../../types/canvas";
 import { EditorCanvas } from "./EditorCanvas";
+import { ShareDialog } from "./ShareDialog";
 import { useYjsBoard } from "./useYjsBoard";
 import "./BoardEditorPage.css";
 
@@ -198,13 +199,15 @@ export function BoardEditorPage() {
               <div className="avatar-circle avatar-overflow">+{peers.length - 3}</div>
             )}
           </div>
-          <button
-            type="button"
-            className="btn btn-primary editor-share-btn"
-            onClick={() => setShareNoteOpen((open) => !open)}
-          >
-            Share
-          </button>
+          {board.role === "owner" && (
+            <button
+              type="button"
+              className="btn btn-primary editor-share-btn"
+              onClick={() => setShareNoteOpen(true)}
+            >
+              Share
+            </button>
+          )}
         </div>
       </header>
 
@@ -391,25 +394,8 @@ export function BoardEditorPage() {
             </div>
           </div>
 
-          {shareNoteOpen && (
-            <div
-              role="status"
-              style={{
-                position: "absolute",
-                top: 16,
-                right: 16,
-                zIndex: 20,
-                padding: "12px 14px",
-                background: "var(--surface)",
-                border: "1px solid var(--line)",
-                borderRadius: "var(--radius-panel)",
-                boxShadow: "var(--shadow-float)",
-                fontSize: 13,
-                color: "var(--graphite)",
-              }}
-            >
-              Share links are coming in the access step.
-            </div>
+          {shareNoteOpen && board.role === "owner" && (
+            <ShareDialog boardId={board.id} onClose={() => setShareNoteOpen(false)} />
           )}
         </div>
 

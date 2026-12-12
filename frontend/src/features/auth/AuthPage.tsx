@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { BrandMark } from "../../components/BrandMark";
 import { ApiError, authApi } from "../../lib/api";
@@ -12,7 +12,14 @@ interface AuthPageProps {
 export function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === "register";
   const navigate = useNavigate();
+  const location = useLocation();
   const setSession = useAuthStore((state) => state.setSession);
+
+  const rawFrom = (location.state as { from?: unknown } | null)?.from;
+  const returnTo =
+    typeof rawFrom === "string" && rawFrom.startsWith("/") && !rawFrom.startsWith("//")
+      ? rawFrom
+      : "/boards";
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -33,7 +40,7 @@ export function AuthPage({ mode }: AuthPageProps) {
       useAuthStore.getState().setTokens(tokens);
       const user = await authApi.me();
       setSession(tokens, user);
-      navigate("/boards", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -188,6 +195,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             {isRegister ? "Already have an account? " : "Need an account? "}
             <Link
               to={isRegister ? "/login" : "/register"}
+              state={location.state}
               style={{ color: "var(--ink)", fontWeight: 500 }}
             >
               {isRegister ? "Sign in" : "Create one"}
