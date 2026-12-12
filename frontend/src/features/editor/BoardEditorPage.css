@@ -61,6 +61,14 @@
   background: var(--pine);
 }
 
+.save-dot--faint {
+  background: var(--faint);
+}
+
+.save-status--offline {
+  color: var(--graphite);
+}
+
 .editor-topbar-right {
   display: flex;
   align-items: center;
