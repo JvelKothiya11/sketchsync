@@ -298,3 +298,51 @@
     display: none;
   }
 }
+
+.avatar-stack {
+  display: flex;
+  align-items: center;
+}
+
+.avatar-stack .avatar-circle {
+  border: 2px solid var(--surface);
+  margin-left: -8px;
+}
+
+.avatar-stack .avatar-circle:first-child {
+  margin-left: 0;
+}
+
+.avatar-overflow {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.collab-cursors-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+
+.collab-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: opacity 250ms ease-out;
+}
+
+.collab-cursor--idle {
+  opacity: 0.4;
+}
+
+.collab-cursor-tag {
+  margin-left: 14px;
+  margin-top: -2px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}

@@ -74,13 +74,21 @@ export function BoardEditorPage() {
 
   const {
     elements,
+    peers,
     status: syncStatus,
     canUndo,
     canRedo,
     applyLocalChanges,
     undo,
     redo,
-  } = useYjsBoard(boardId, board !== null, canEdit);
+    updateCursor,
+    updatePresence,
+  } = useYjsBoard(
+    boardId,
+    board !== null,
+    canEdit,
+    user && board ? { id: user.id, name: user.display_name, role: board.role } : null,
+  );
 
   useEffect(() => {
     function handleToolShortcut(e: KeyboardEvent) {
@@ -172,8 +180,23 @@ export function BoardEditorPage() {
         </div>
 
         <div className="editor-topbar-right">
-          <div className="avatar-circle" title={user?.display_name ?? ""}>
-            {getInitials(user?.display_name ?? "")}
+          <div className="avatar-stack" aria-label="Active collaborators">
+            <div className="avatar-circle" title={`${user?.display_name ?? ""} (you)`}>
+              {getInitials(user?.display_name ?? "")}
+            </div>
+            {peers.slice(0, 3).map((peer) => (
+              <div
+                key={peer.clientId}
+                className="avatar-circle"
+                title={peer.name}
+                style={{ background: peer.color.bg, color: peer.color.fg }}
+              >
+                {getInitials(peer.name)}
+              </div>
+            ))}
+            {peers.length > 3 && (
+              <div className="avatar-circle avatar-overflow">+{peers.length - 3}</div>
+            )}
           </div>
           <button
             type="button"
@@ -197,6 +220,9 @@ export function BoardEditorPage() {
             authorName={user?.display_name ?? "You"}
             scale={scale}
             onScaleChange={setScale}
+            peers={peers}
+            onCursorMove={updateCursor}
+            onPresenceChange={updatePresence}
           />
 
           {canEdit && (
@@ -389,7 +415,7 @@ export function BoardEditorPage() {
 
         <aside className="editor-panel" aria-label="Board details">
           <div>
-            <h2 className="panel-section-label">People 1</h2>
+            <h2 className="panel-section-label">People {1 + peers.length}</h2>
             <div className="person-row">
               <div className="person-meta">
                 <div className="avatar-circle">{getInitials(user?.display_name ?? "")}</div>
@@ -397,11 +423,31 @@ export function BoardEditorPage() {
                   <div style={{ fontSize: 14, fontWeight: 500 }}>
                     {user?.display_name} <span style={{ color: "var(--muted)" }}>(you)</span>
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--muted)" }}>Online now</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {canEdit ? "Online now" : "Viewing"}
+                  </div>
                 </div>
               </div>
               <RolePill role={board.role} />
             </div>
+
+            {peers.map((peer) => (
+              <div key={peer.clientId} className="person-row">
+                <div className="person-meta">
+                  <div
+                    className="avatar-circle"
+                    style={{ background: peer.color.bg, color: peer.color.fg }}
+                  >
+                    {getInitials(peer.name)}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 500 }}>{peer.name}</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{peer.activity}</div>
+                  </div>
+                </div>
+                <RolePill role={peer.role} />
+              </div>
+            ))}
           </div>
 
           <div className="comments-section">
