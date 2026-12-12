@@ -1,5 +1,5 @@
 import { useAuthStore } from "../store/authStore";
-import type { TokenResponse, User } from "../types/api";
+import type { Board, TokenResponse, User } from "../types/api";
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
@@ -130,6 +130,40 @@ export const authApi = {
     } finally {
       clearSession();
     }
+  },
+};
+
+export const boardsApi = {
+  list(includeArchived = true): Promise<Board[]> {
+    const query = includeArchived ? "?include_archived=true" : "";
+    return apiFetch<Board[]>(`/boards${query}`);
+  },
+
+  create(title: string): Promise<Board> {
+    return apiFetch<Board>("/boards", {
+      method: "POST",
+      body: JSON.stringify({ title }),
+    });
+  },
+
+  get(boardId: string): Promise<Board> {
+    return apiFetch<Board>(`/boards/${boardId}`);
+  },
+
+  update(
+    boardId: string,
+    payload: { title?: string; is_archived?: boolean },
+  ): Promise<Board> {
+    return apiFetch<Board>(`/boards/${boardId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  remove(boardId: string): Promise<void> {
+    return apiFetch<void>(`/boards/${boardId}`, {
+      method: "DELETE",
+    });
   },
 };
 
