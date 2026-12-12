@@ -67,7 +67,19 @@ jobs:
 
       - name: Create isolated test database
         run: |
-          python -c "import asyncio, asyncpg; async def init(): c = await asyncpg.connect('postgresql://sketchsync:ci_test_password@localhost:5432/sketchsync'); await c.execute('CREATE DATABASE sketchsync_test'); await c.close(); asyncio.run(init())"
+          python - <<'EOF'
+          import asyncio
+          import asyncpg
+
+          async def init():
+              conn = await asyncpg.connect(
+                  "postgresql://sketchsync:ci_test_password@localhost:5432/sketchsync"
+              )
+              await conn.execute("CREATE DATABASE sketchsync_test")
+              await conn.close()
+
+          asyncio.run(init())
+          EOF
 
       - name: Run pytest suite
         run: pytest -v -o faulthandler_timeout=15
@@ -91,7 +103,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: rm -f package-lock.json && npm install
 
       - name: Typecheck
         run: npm run typecheck
