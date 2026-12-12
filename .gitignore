@@ -23,6 +23,7 @@ dist/
 dist-ssr/
 *.local
 *.tsbuildinfo
+.vite/
 
 # Playwright / test artifacts
 test-results/
