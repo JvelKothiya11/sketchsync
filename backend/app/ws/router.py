@@ -97,9 +97,9 @@ async def board_websocket(
                 if conn.role == BoardRole.VIEWER:
                     continue
                 if room_manager.apply_update(board_id, payload_bytes, session_maker):
-                    await room_manager.broadcast_bytes(board_id, raw_bytes, exclude=websocket)
+                    await room_manager.broadcast_and_publish(board_id, raw_bytes, exclude=websocket)
             elif msg_type == MSG_AWARENESS:
-                await room_manager.broadcast_bytes(board_id, raw_bytes, exclude=websocket)
+                await room_manager.broadcast_and_publish(board_id, raw_bytes, exclude=websocket)
     except WebSocketDisconnect:
         pass
     finally:

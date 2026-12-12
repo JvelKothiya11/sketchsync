@@ -13,7 +13,7 @@ from app.core.database import get_db, get_session_maker
 from app.core.redis import get_redis
 from app.main import app
 from app.models.board import BoardMember, BoardRole
-from app.ws.room_manager import MSG_AWARENESS, MSG_SYNC, MSG_UPDATE
+from app.ws.room_manager import MSG_AWARENESS, MSG_SYNC, MSG_UPDATE, room_manager
 from tests.conftest import TEST_DATABASE_URL, TEST_REDIS_URL
 
 
@@ -44,6 +44,7 @@ def ws_harness() -> Generator[WsHarness, None, None]:
         class_=AsyncSession,
         expire_on_commit=False,
     )
+    room_manager.set_redis_url(TEST_REDIS_URL)
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         async with ws_session_local() as session:
