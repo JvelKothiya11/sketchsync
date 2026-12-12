@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { BrandMark } from "../../components/BrandMark";
@@ -23,6 +23,7 @@ import {
   type ToolType,
 } from "../../types/canvas";
 import { EditorCanvas } from "./EditorCanvas";
+import { useBoardSocket } from "./useBoardSocket";
 import "./BoardEditorPage.css";
 
 const SHAPE_OPTIONS: Array<{ kind: ShapeKind; label: string }> = [
@@ -41,6 +42,9 @@ export function BoardEditorPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [elements, setElements] = useState<BoardElement[]>([]);
+  const elementsRef = useRef<BoardElement[]>([]);
+  elementsRef.current = elements;
+
   const [tool, setTool] = useState<ToolType>("pen");
   const [shapeKind, setShapeKind] = useState<ShapeKind>("rect");
   const [shapesOpen, setShapesOpen] = useState(false);
@@ -70,6 +74,49 @@ export function BoardEditorPage() {
   }, [boardId]);
 
   const canEdit = board !== null && board.role !== "viewer";
+
+  const handleRemoteMessage = useCallback(
+    (msg: { type: string; element?: BoardElement; id?: string }) => {
+      if (msg.type === "element:upsert" && msg.element) {
+        const incoming = msg.element;
+        setElements((prev) => {
+          const exists = prev.some((el) => el.id === incoming.id);
+          return exists
+            ? prev.map((el) => (el.id === incoming.id ? incoming : el))
+            : [...prev, incoming];
+        });
+      } else if (msg.type === "element:delete" && msg.id) {
+        setElements((prev) => prev.filter((el) => el.id !== msg.id));
+      }
+    },
+    [],
+  );
+
+  const { status: wsStatus, send: sendWs } = useBoardSocket(
+    boardId,
+    board !== null,
+    handleRemoteMessage,
+  );
+
+  function handleLocalElementsChange(next: BoardElement[]) {
+    const prev = elementsRef.current;
+    const prevMap = new Map(prev.map((el) => [el.id, el]));
+    const nextIds = new Set(next.map((el) => el.id));
+
+    for (const item of next) {
+      if (prevMap.get(item.id) !== item) {
+        sendWs({ type: "element:upsert", element: item });
+      }
+    }
+    for (const oldItem of prev) {
+      if (!nextIds.has(oldItem.id)) {
+        sendWs({ type: "element:delete", id: oldItem.id });
+      }
+    }
+
+    elementsRef.current = next;
+    setElements(next);
+  }
 
   useEffect(() => {
     function handleToolShortcut(e: KeyboardEvent) {
@@ -127,14 +174,23 @@ export function BoardEditorPage() {
             <span className="editor-board-title">{board.title}</span>
           </nav>
 
-          {canEdit ? (
-            <span className="save-status">
-              <span className="save-dot" aria-hidden="true" />
-              <span>Local draft</span>
+          <span className={`save-status ${wsStatus === "offline" ? "save-status--offline" : ""}`}>
+            <span
+              className={`save-dot ${wsStatus === "connected" ? "" : "save-dot--faint"}`}
+              aria-hidden="true"
+            />
+            <span>
+              {wsStatus === "connected"
+                ? canEdit
+                  ? "Live"
+                  : "View only"
+                : wsStatus === "connecting"
+                  ? "Connecting..."
+                  : wsStatus === "forbidden"
+                    ? "Access denied"
+                    : "Offline, reconnecting"}
             </span>
-          ) : (
-            <span className="save-status">View only</span>
-          )}
+          </span>
         </div>
 
         <div className="editor-topbar-right">
@@ -155,7 +211,7 @@ export function BoardEditorPage() {
         <div style={{ flex: 1, minWidth: 0, position: "relative", display: "flex" }}>
           <EditorCanvas
             elements={elements}
-            onChange={setElements}
+            onChange={handleLocalElementsChange}
             tool={tool}
             shapeKind={shapeKind}
             strokeColor={strokeColor}
