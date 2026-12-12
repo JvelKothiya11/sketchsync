@@ -11,12 +11,16 @@ from app.core.database import get_session_maker
 from app.core.security import decode_access_token
 from app.models.board import BoardMember, BoardRole
 from app.models.user import User
-from app.ws.room_manager import RoomConnection, room_manager
+from app.ws.room_manager import (
+    MSG_AWARENESS,
+    MSG_UPDATE,
+    RoomConnection,
+    room_manager,
+)
 
 router = APIRouter(tags=["ws"])
 
-MAX_WS_MESSAGE_BYTES = 64 * 1024
-EDIT_MESSAGE_TYPES = {"element:upsert", "element:delete"}
+MAX_WS_MESSAGE_BYTES = 256 * 1024
 
 
 @router.websocket("/ws/boards/{board_id}")
@@ -65,33 +69,38 @@ async def board_websocket(
         display_name=user.display_name,
         role=role,
     )
-    room_manager.connect(board_id, conn)
+    sync_frame = await room_manager.connect(board_id, conn, session_maker)
+    await websocket.send_bytes(sync_frame)
 
     try:
         while True:
-            raw = await websocket.receive_text()
-            if len(raw.encode("utf-8")) > MAX_WS_MESSAGE_BYTES:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+
+            text_data = message.get("text")
+            if text_data is not None:
+                try:
+                    payload = json.loads(text_data)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(payload, dict) and payload.get("type") == "ping":
+                    await websocket.send_json({"type": "pong"})
                 continue
 
-            try:
-                payload = json.loads(raw)
-            except json.JSONDecodeError:
+            raw_bytes = message.get("bytes")
+            if not raw_bytes or len(raw_bytes) > MAX_WS_MESSAGE_BYTES:
                 continue
 
-            if not isinstance(payload, dict):
-                continue
-
-            msg_type = payload.get("type")
-            if msg_type == "ping":
-                await websocket.send_json({"type": "pong"})
-                continue
-
-            if msg_type in EDIT_MESSAGE_TYPES:
+            msg_type, payload_bytes = raw_bytes[0], raw_bytes[1:]
+            if msg_type == MSG_UPDATE:
                 if conn.role == BoardRole.VIEWER:
                     continue
-                payload["sender_id"] = str(conn.user_id)
-                await room_manager.broadcast(board_id, payload, exclude=websocket)
+                if room_manager.apply_update(board_id, payload_bytes, session_maker):
+                    await room_manager.broadcast_bytes(board_id, raw_bytes, exclude=websocket)
+            elif msg_type == MSG_AWARENESS:
+                await room_manager.broadcast_bytes(board_id, raw_bytes, exclude=websocket)
     except WebSocketDisconnect:
         pass
     finally:
-        room_manager.disconnect(board_id, conn)
+        await room_manager.disconnect(board_id, conn, session_maker)
